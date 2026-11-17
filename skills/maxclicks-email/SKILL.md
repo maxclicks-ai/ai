@@ -20,9 +20,11 @@ Procedure:
 3. Build the `--data` payload matching the template's `expectedDataRepresentation`. The recipient lives inside this payload, typically as a `contact` property carrying at least an identifier: `{ "contact": { "email": "ada@example.com" } }`. Other properties (objects, JSON values) are keyed by whatever the template declares.
 4. Send and inspect the result. `POST /templates/{templateId}/send` returns `{ emailId, status, error }`. `sent` means provider acceptance, not inbox delivery. HTTP 200 `failed` can represent refusal, cancellation or an unknown provider outcome, so it does not prove another send is safe. Preserve the email id and original operation key and reconcile in the app before a replacement send. Pre-send validation/eligibility failures use HTTP errors. A template with no email channel can return null result fields.
 
-Node source returns that result, but some wrappers (notably PHP/Ruby) discard it, and current declarations can lag nullable wire fields. The CLI prints a local confirmation and discards the send result. Use direct HTTP or a client that exposes the actual outcome when deciding what happened.
+The Node SDK returns that result, and the CLI prints it with `templateId` and the `idempotencyKey` it used, exiting 1 on `failed`. The PHP and Ruby previews discard it.
 
 The `contact` object is a flat record (base fields and defined custom attribute keys at the top level, no `data` wrapper). Sending it can create-or-update that contact as a side effect: passing `{ "contact": { "email": "ada@example.com", "firstName": "Ada" } }` upserts Ada's `firstName` while sending. Only pass keys you intend to persist. Undefined attribute keys are dropped with a warning.
+
+A contact the send creates without `subscriptions` is unsubscribed, so a marketing template to a new address answers `422 recipient_not_subscribed`; a transactional template still sends. To subscribe the contact in the same call, put `"subscriptions": ["email"]` and `"consent": { "source": ... }` in its data. Without `consent.source` the send answers `400 consent_source_required` and creates neither the contact nor an email.
 
 ### Examples
 
@@ -49,13 +51,17 @@ const result = await mc.templates.send('tmpl_welcome_01', {
 if (result.status !== 'sent') console.error(result.emailId, result.status, result.error)
 ```
 
-Python SDK:
+Python preview (unpublished, built from source):
 
 ```python
 from maxclicks import Maxclicks
 
 mc = Maxclicks()  # reads MAXCLICKS_API_KEY
-mc.templates.send("tmpl_welcome_01", data={"contact": {"email": "ada@example.com"}})
+mc.templates.send(
+    "tmpl_welcome_01",
+    data={"contact": {"email": "ada@example.com"}},
+    idempotency_key="welcome-ada-2026-09-26",
+)
 ```
 
 ## Where templates come from
@@ -109,10 +115,10 @@ There is no get-one endpoint: list with `--identifier` is how you check whether 
 ## Gotchas
 
 - **A successful HTTP call does not guarantee delivery.** Read status and preserve emailId. `sent` means provider acceptance; `failed` can include an unknown outcome. Report the observed result and reconcile unknown outcomes without creating a fresh operation key.
-- **The CLI does not print the send body.** It confirms the call succeeded; the `{ emailId, status, error }` object comes back through compatible SDKs and raw HTTP. If the task needs the `emailId`, or has to branch on `status`, do not send from the CLI.
+- **The CLI prints the send body.** `maxclicks templates send` prints `emailId`, `status` and `error` with `templateId` and the `idempotencyKey` it used, and exits 1 on `failed`.
 - **Warnings are in the response body, in the `warnings` array**, alongside `data`, same envelope as every other endpoint. The SDKs surface these for you, so read them.
-- **`send` accepts an `Idempotency-Key`.** Keep it and the request body unchanged on retries. Node source supports `{ idempotencyKey }` as the third send argument; the current CLI send/raw helper cannot set it. A recorded error may replay, and a new key can create a duplicate send.
-- **Pre-send validation/eligibility failures use HTTP errors.** `email_limit_reached` (402), `sending_disabled`/`domain_not_verified`/`marketing_requires_contact`/`recipient_not_subscribed`/`recipient_suppressed` (422), and `template_not_sendable`/`invalid_data` (400) are distinct from HTTP 200 `failed`. Do not infer provider outcome or retry safety from a generic failed result.
+- **`send` requires an `Idempotency-Key`.** Keep it and the request body unchanged on retries. The Node SDK and the CLI generate one when you pass none; pass your own (`{ idempotencyKey }`, `--idempotency-key`) when a retry can come from another process. A recorded error may replay, and a new key can create a duplicate send. A send refused before rendering is final for its key: retrying it answers `422 template_send_failed`, so correct the input and use a new key.
+- **Pre-send validation/eligibility failures use HTTP errors.** `email_limit_reached` (402), `sending_disabled`/`domain_not_verified`/`marketing_requires_contact`/`recipient_not_subscribed`/`recipient_suppressed` (422), and `template_not_sendable`/`invalid_data`/`consent_source_required` (400) are distinct from HTTP 200 `failed`. Do not infer provider outcome or retry safety from a generic failed result.
 - **Transactional vs marketing, and the communication topic, are baked into the template, not the send call.** You cannot override them at send time. `transactional` and `communicationTopicId` are fields on the template itself, read them with `maxclicks templates get <id>`; changing one is an app-side edit to the template.
 - **Sending records into the platform mutates them.** The `contact` (and any object) inside `--data` is upserted by identity as a side effect of the send. Keep the payload to identifiers plus fields you actually want written.
 - **Read the template before you send it.** `expectedDataRepresentation` is the payload contract and it can change whenever someone edits the template in the app; a mismatch is `invalid_data` (400). See `maxclicks-templates` for the read-then-send loop.

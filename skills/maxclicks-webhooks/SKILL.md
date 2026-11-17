@@ -137,7 +137,7 @@ Verify against the **raw** request body bytes (do not re-serialize the parsed JS
 
 ## Gotchas
 
-- **Signing secrets appear on create/rotate responses and their idempotent replays.** Normal get/list never returns them. Both writes support Idempotency-Key on the REST server; current client helpers may not expose it. Store secrets securely, including replayed responses.
+- **Signing secrets appear on create/rotate responses and their idempotent replays.** Normal get/list never returns them. Both writes support Idempotency-Key on the REST server; the Node SDK takes it as `{ idempotencyKey }`, while the CLI webhook commands have no key option. Store secrets securely, including replayed responses.
 - **The signature covers `<id>.<timestamp>.<body>`, not the body alone,** and the header value is prefixed `v1,`. Compare the whole `v1,<hex>` string, constant-time.
 - **Email event type values are past tense** (`bounced`, `complained`, `delivered`, `opened`, `clicked`, ...). `bounce` or `complaint` is rejected as invalid.
 - **`schemaId` is required for every trigger except `email event`,** and accepts a schema id or slug. `emailEventTypes` is required and used only for `trigger: email event`.

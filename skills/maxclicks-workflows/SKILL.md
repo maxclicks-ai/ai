@@ -57,7 +57,7 @@ try {
 }
 ```
 
-## SDK (Python)
+## Python preview (unpublished, built from source)
 
 ```python
 from maxclicks import Maxclicks, MaxclicksError
@@ -73,7 +73,7 @@ except MaxclicksError as e:
 
 ## Retry-safety
 
-The trigger endpoint accepts an `Idempotency-Key` header, which is the right way to make a retried external webhook delivery safe: reuse the upstream event's own id as the key and a redelivery replays instead of starting a second run. Node source accepts `{ idempotencyKey }` as the third `trigger` argument; other language clients expose different options, so check the installed signature. The CLI's `trigger` command has no `--idempotency-key` flag and `maxclicks api` cannot set headers, so drop to a plain HTTP call there:
+The trigger endpoint accepts an `Idempotency-Key` header, which is the right way to make a retried external webhook delivery safe: reuse the upstream event's own id as the key and a redelivery replays instead of starting a second run. The Node SDK accepts `{ idempotencyKey }` as the third `trigger` argument and the CLI accepts `--idempotency-key`; the previews expose different options, so check the installed signature. `maxclicks api` cannot set headers, so from plain HTTP send the header yourself:
 
 ```bash
 curl -X POST https://api.maxclicks.ai/v1/workflows/onboarding-signup \
@@ -100,13 +100,14 @@ maxclicks workflows list --all
 maxclicks workflows get wf_01hx...
 maxclicks workflows runs wf_01hx... --all
 maxclicks workflows get-run wf_01hx... run_01hx...
+maxclicks workflows get-run wf_01hx... run_01hx... --history-before 100   # the previous nextHistoryBeforeIndex
 maxclicks workflows pause wf_01hx...
 maxclicks workflows unpause wf_01hx...
 ```
 
-The same operations exist on the SDKs: `mc.workflows.list()`, `.get(id)`, `.listRuns(id)`, `.getRun(id, runId)`, `.pause(id)`, `.unpause(id)`.
+The same operations exist on the Node SDK: `mc.workflows.list()`, `.get(id)`, `.listRuns(id)`, `.getRun(id, runId, { historyBefore })`, `.pause(id)`, `.unpause(id)`.
 
-A `Workflow` carries `name`, `description`, `paused`, `published` and `isDirty`. A run carries status, version, failure reason, parent-run context, `stepCount` and a window of at most 100 `stepHistory` rows, each with an `index`. GET run initially returns the latest window. Pass non-null `nextHistoryBeforeIndex` as `history_before` to read older rows. A failed run can have null `failureReason` when the failed step is outside that window. Current Node/CLI/MCP helpers do not expose this cursor; use direct HTTP for complete history.
+A `Workflow` carries `name`, `description`, `paused`, `published` and `isDirty`. A run carries status, version, failure reason, parent-run context, `stepCount` and a window of at most 100 `stepHistory` rows, each with an `index`. GET run initially returns the latest window. Pass non-null `nextHistoryBeforeIndex` as `history_before` to read older rows. A failed run can have null `failureReason` when the failed step is outside that window. The Node SDK takes it as `getRun(id, runId, { historyBefore })`, the CLI as `--history-before <index>` and the MCP tool as `historyBefore`.
 
 This is how you confirm a trigger actually did something: list runs for the workflow and inspect the run's status and step history, instead of relying on side effects or the app's run history. Pausing stops the workflow from starting new runs (runs already in progress finish normally); it does not touch steps, and a paused workflow's trigger reference stops matching (see the gotcha below).
 

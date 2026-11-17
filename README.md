@@ -4,7 +4,7 @@ The one-stop shop for building on [maxclicks](https://maxclicks.ai) with AI agen
 
 The skills cover contact records, durable business events, stored-template sends, natural-language segments, prepared broadcasts and workflows, and outgoing webhooks. They also help draft Adaptyle email content for the app editor. Schemas, attributes, email content, workflow steps, domains, senders, topics, API keys, and CSV import remain app workflows; the public API does not author them. `@maxclicks/ai` is a private skills-and-plugins repository, not a runtime AI SDK.
 
-**Availability:** the clients install from npm (`maxclicks`, `@maxclicks/browser`, `maxclicks-cli` and `maxclicks-mcp`), and the MCP server is hosted at `https://mcp.maxclicks.ai/mcp`. Use the documented REST API for current receipt/readiness, identity, and deletion contracts; clients do not yet cover the whole current surface.
+**Availability:** the clients install from npm (`maxclicks`, `@maxclicks/browser`, `maxclicks-cli` and `maxclicks-mcp`), and the MCP server is hosted at `https://mcp.maxclicks.ai/mcp`. The Node SDK covers every Public API operation, the CLI every authenticated one, and the MCP server every authenticated one except browser identity binding. The Python, Go, PHP, Ruby, Java, Rust and Elixir clients are unpublished previews.
 
 ## Install
 
@@ -29,7 +29,7 @@ npx skills update -y
 **Claude Code**
 
 ```bash
-claude plugin marketplace add maxclicks-ai/maxclicks-ai
+claude plugin marketplace add maxclicks-ai/ai
 claude plugin install maxclicks@maxclicks
 ```
 
@@ -80,7 +80,7 @@ Each skill is grounded in the real maxclicks surface (no invented endpoints) and
 
 - **maxclicks-ai** (this repo): the skills, agents, and plugins your agent installs.
 - **maxclicks-cli**: the `maxclicks` command the skills drive from the terminal.
-- **maxclicks-node / -python / -go / -php / -ruby / -java / -rust**: the SDKs for application code.
+- **maxclicks-node**: the Node.js SDK for application code. **maxclicks-python / -go / -php / -ruby / -java / -rust / -elixir**: unpublished previews that lag the contract.
 - **maxclicks-openapi**: the OpenAPI 3.1 contract.
 - **maxclicks-mcp**: the MCP server.
 

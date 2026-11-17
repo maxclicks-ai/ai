@@ -2,7 +2,7 @@
   "skills": [
     {
       "name": "maxclicks",
-      "description": "Work with the maxclicks email, CRM, and automation platform: read schemas and attributes; manage contacts, objects, and records; fire and query events; send templates; generate segments from natural language; schedule, send, and measure broadcasts; trigger and observe workflows; manage webhooks and suppressions; read configured domains, senders, and topics; or build a maxclicks integration. Use whenever a task mentions maxclicks, or involves its API, CLI (`maxclicks`), SDKs (Node, Python, Go, PHP/Laravel, Ruby, Java, Rust, Elixir), or MCP server.",
+      "description": "Work with the maxclicks email, CRM, and automation platform: read schemas and attributes; manage contacts, objects, and records; fire and query events; send templates; generate segments from natural language; schedule, send, and measure broadcasts; trigger and observe workflows; manage webhooks and suppressions; read configured domains, senders, and topics; or build a maxclicks integration. Use whenever a task mentions maxclicks, or involves its API, CLI (`maxclicks`), Node.js SDK (or the unpublished Python, Go, PHP/Laravel, Ruby, Java, Rust and Elixir previews), or MCP server.",
       "files": [
         "SKILL.md",
         "references/api-reference.md",

@@ -5,7 +5,7 @@ description: Accept durable business events in maxclicks, inspect their receipts
 
 # Events, receipts and readiness
 
-Builds on the `maxclicks` skill for authentication, package installation and the schema-based data model. Current receipt/status contracts may be newer than client declarations, so use direct HTTP when the client does not expose them.
+Builds on the `maxclicks` skill for authentication, package installation and the schema-based data model. The Node SDK, the CLI and the MCP server cover the acceptance, readiness and history operations below; the language previews do not, so use direct HTTP from other languages.
 
 A server event describes a business occurrence under an existing event schema. HTTP 202 means the occurrence was durably accepted. It may still need preparation before workflows, webhooks and event lists can consume it. Acceptance, readiness and downstream completion are separate states.
 
@@ -63,7 +63,7 @@ The Node client's `mc.events.status(schema, id)`, the CLI's `maxclicks events st
 
 ## Accept a batch
 
-Submit 1–500 events of one schema in a wrapped body:
+Submit 1 to 500 events of one schema in a wrapped body:
 
 ```json
 {

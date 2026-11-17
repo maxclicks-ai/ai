@@ -26,11 +26,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/maxclicks-ai/maxclicks-ai"
+    "url": "https://github.com/maxclicks-ai/ai"
   },
-  "homepage": "https://github.com/maxclicks-ai/maxclicks-ai#readme",
+  "homepage": "https://github.com/maxclicks-ai/ai#readme",
   "bugs": {
-    "url": "https://github.com/maxclicks-ai/maxclicks-ai/issues"
+    "url": "https://github.com/maxclicks-ai/ai/issues"
   },
   "engines": {
     "node": ">=18.0.0"

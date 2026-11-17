@@ -27,10 +27,10 @@ Only set keys that appear in `attributes list` plus the base fields below. If a 
 
 Records are **flat**: base fields and custom keys sit at the top level, with no `data`/`attributes` wrapper.
 
-- Contact base fields: `email`, `firstName`, `lastName`, `fullName`, `avatarUrl`, `userId`, `phone`, `notes`, `tags: [...]`, `subscriptions: [...]`, `topicIds: [...]`.
+- Contact base fields: `email`, `firstName`, `lastName`, `fullName`, `avatarUrl`, `userId`, `phone`, `notes`, `tags: [...]`, `subscriptions: [...]`, `topicIds: [...]`, plus the write-only `consent: {...}`.
 - Object base fields: `externalId`, `notes`, `tags: [...]`.
 
-`subscriptions` (channels, today only `email`) and `topicIds` are both writable on a record write, so consent can be set at the same time as the rest of the contact. `topicIds` is checked against the caller's own space: an id belonging to another space fails the whole write with `400 topic_not_found` rather than silently linking. Get the ids from `maxclicks topics list` (see the `maxclicks-topics` skill).
+`subscriptions` (channels, today only `email`) and `topicIds` are both writable on a record write. A contact created without `subscriptions` is unsubscribed, and the response warns how to subscribe it. Adding `email` to `subscriptions`, on create or update, requires `consent` with a `source` saying where and how the person agreed, or the write fails with `400 consent_source_required` and writes nothing; removing a channel needs no consent. Send only consent the person actually gave. `consent` is write-only: it is recorded with the request id in the contact's audit trail, and reads never return it. Its fields are bounded (`source` up to 200 characters, `text` 2,000, `url` 2,048, `userAgent` 512, `ipAddress` an IP literal, optional `capturedAt` and `optInLevel` of `single` or `double`), and an out-of-bounds field fails the write instead of being cut. `topicIds` is checked against the caller's own space: an id belonging to another space fails the whole write with `400 topic_not_found` rather than silently linking. Get the ids from `maxclicks topics list` (see the `maxclicks-topics` skill).
 
 Prefer `upsert` (idempotent, create-or-update by identity) over `create` (fails with `identifier_conflict` (409) if the identity already exists).
 
@@ -40,6 +40,9 @@ maxclicks records upsert students --data '{"email":"ada@example.com","firstName"
 
 # Object by externalId
 maxclicks records upsert products --data '{"externalId":"sku_42","name":"Deluxe Widget"}'
+
+# Subscribe a contact who opted in, with the evidence of that consent
+maxclicks records upsert students --data '{"email":"ada@example.com","subscriptions":["email"],"consent":{"source":"newsletter signup form","optInLevel":"single"}}'
 
 # Strict create (use only when you require insert-or-fail)
 maxclicks records create students --data '{"email":"grace@example.com"}'
@@ -86,7 +89,7 @@ A record DELETE returns `{ operationId, status, canCancel, message }`, not a com
 
 ## Bulk loading
 
-**There is no batch record endpoint.** A bulk load is a loop over `upsert`, one record per call. Throttle writes and record per-row progress. Upsert preserves record identity, but repeating it can repeat side effects; reuse a supported stable idempotency key for one unchanged logical write.
+**There is no batch record endpoint.** A bulk load is a loop over `upsert`, one record per call. Loaded contacts stay unsubscribed unless a row carries `subscriptions` with that person's `consent`. Throttle writes and record per-row progress. Upsert preserves record identity, but repeating it can repeat side effects; reuse a supported stable idempotency key for one unchanged logical write.
 
 Warnings on a single-record write are not attached to the returned record; register the SDK's `onWarning` callback to see them:
 
@@ -134,7 +137,7 @@ maxclicks records audit-trail students <contactId> --all
 maxclicks records audit-trail students <contactId> --channel email
 ```
 
-Returns consent events (subscribed, unsubscribed, topic changes) for legal compliance. Objects have no audit trail.
+Returns consent events (subscribed, unsubscribed, topic changes) for legal compliance. A subscription change made over the API appears with actor type `api`, the API key id, and the `consent` sent with it, minus the IP address and user agent. Objects have no audit trail.
 
 ## Suppression list and batch operations
 
@@ -154,7 +157,7 @@ There is no fetch-one-suppression call: `list --identifier <email>` is how you l
 - **Discover before you write.** Undefined attribute keys are dropped and surfaced only as a warning; the write otherwise "succeeds". Run `attributes list <schema>` first, and read the warnings on every write (CLI: the `warnings` array in the printed body; SDK: the `onWarning` callback).
 - **Records are flat.** No `data`/`attributes`/`properties` wrapper. Custom keys sit beside base fields.
 - **Schemas and attributes are read-only over the API.** `schemas list|get` and `attributes list` are the whole surface. A missing attribute is a request to the user ("add it in the app, then I'll write the field"), not something to work around by stuffing the value into `notes`.
-- **`source` and `emailStatistics` are read-only.** The platform sets them (`source` is forced to `api` on every write through these endpoints). `subscriptions` and `topicIds`, by contrast, *are* writable; a `topicIds` entry from another space fails the write with `400 topic_not_found`.
+- **`source` and `emailStatistics` are read-only.** The platform sets them (`source` is forced to `api` on every write through these endpoints). `subscriptions` and `topicIds`, by contrast, *are* writable, but subscribing to `email` needs `consent.source` (`400 consent_source_required` otherwise), and a contact created without `subscriptions` starts unsubscribed. A `topicIds` entry from another space fails the write with `400 topic_not_found`.
 - **There is no batch record endpoint.** Loop `upsert` for bulk work, and send a user with a CSV to the app's import flow.
 - **Upsert merges by identity; conflicting identifier updates are skipped, not failed**, and reported in `warnings`. Prefer `upsert` over `create` for idempotent bulk loads.
 - **`null` means clear.** In `update`/`upsert`, an explicit `null` clears a nullable field; omitting the key leaves it unchanged.

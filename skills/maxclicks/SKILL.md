@@ -7,7 +7,8 @@ description: >-
   broadcasts; trigger and observe workflows; manage webhooks and suppressions;
   read configured domains, senders, and topics; or build a maxclicks integration.
   Use whenever a task mentions maxclicks, or involves its API, CLI (`maxclicks`),
-  SDKs (Node, Python, Go, PHP/Laravel, Ruby, Java, Rust, Elixir), or MCP server.
+  Node.js SDK (or the unpublished Python, Go, PHP/Laravel, Ruby, Java, Rust and
+  Elixir previews), or MCP server.
 allowed-tools: Bash Read WebFetch WebSearch
 ---
 
@@ -17,7 +18,7 @@ maxclicks is an AI-first email, CRM, and workflow-automation platform. This skil
 
 ## The shape of the API (internalize this first)
 
-The current source contract documents **59 functional operations across 16 resource groups** (29 October 2026). SDK, CLI and MCP coverage is smaller; a shared version number does not prove parity. The authoring boundary is:
+The contract documents **59 functional operations across 16 resource groups**. The Node SDK implements all 59, the CLI all but the three unauthenticated form and email endpoints (56), and the MCP server those minus browser identity binding (55 tools). Each operation's `x-maxclicks` entry in the OpenAPI contract names its SDK method, CLI command and MCP tool. The authoring boundary is:
 
 > **Entities are authored in the maxclicks app. The API triggers, reads, and measures them.**
 
@@ -29,11 +30,11 @@ Use `references/api-reference.md` as the verified operation map and check the cu
 
 ## Pick the right tool
 
-**Installation:** `npm install maxclicks` for Node, `npm install @maxclicks/browser` for the browser and `npm install -g maxclicks-cli` for the CLI. The MCP server is hosted at `https://mcp.maxclicks.ai/mcp` and also runs locally with `npx -y maxclicks-mcp`. `@maxclicks/ai` contains private skill/plugin source, not a runtime AI SDK.
+**Installation:** `npm install maxclicks` for Node, `npm install @maxclicks/browser` for the browser and `npm install -g maxclicks-cli` for the CLI. The MCP server is hosted at `https://mcp.maxclicks.ai/mcp` and also runs locally with `npx -y maxclicks-mcp`. The Python, Go, PHP, Ruby, Java, Rust and Elixir clients are unpublished previews, so a package of that name on PyPI, Packagist, RubyGems, Maven Central, crates.io or Hex is not an official maxclicks release. `@maxclicks/ai` contains private skill/plugin source, not a runtime AI SDK.
 
 1. **REST:** use `https://api.maxclicks.ai/v1` and the verified HTTP map for the current contract.
-2. **CLI/SDK:** CLI commands below describe the published CLI. They do not cover every current REST operation. Application code should use the project's language client only after checking its actual exported methods and response types; see `references/sdks.md`.
-3. **MCP:** connect a client to `https://mcp.maxclicks.ai/mcp`, where it signs in with OAuth and the user chooses one workspace and the permissions to grant, or run it locally over stdio or Streamable HTTP with an API key. Its tools cover selected operations, not the whole REST API. Mutating tools perform real writes/sends; the host decides tool exposure and approval behavior.
+2. **CLI/SDK:** the CLI commands below cover every authenticated operation. Application code uses the Node SDK, which covers every operation, or direct HTTP; the other language clients are previews that lag the contract (see `references/sdks.md`).
+3. **MCP:** connect a client to `https://mcp.maxclicks.ai/mcp`, where it signs in with OAuth and the user chooses one workspace and the permissions to grant, or run it locally over stdio or Streamable HTTP with an API key. Its 55 tools cover every authenticated operation except browser identity binding, and each declares whether it is read-only, destructive, idempotent and open-world. Mutating tools perform real writes and sends; the host decides tool exposure and approval behavior.
 
 ## Authenticate
 
@@ -111,7 +112,7 @@ maxclicks suppressions batch-remove --data '<json>' [--idempotency-key <key>]
 maxclicks workflows list|get <id>
 maxclicks workflows trigger <reference> --data '<json>' [--idempotency-key <key>]
 maxclicks workflows runs <id> [--all]
-maxclicks workflows get-run <id> <runId>
+maxclicks workflows get-run <id> <runId> [--history-before <index>]   # page back through step history
 maxclicks workflows pause|unpause <id>
 
 maxclicks domains list [--all]
@@ -123,7 +124,7 @@ maxclicks api <METHOD> <path> [--data '<json>']         # raw escape hatch
 maxclicks docs [query]
 ```
 
-No CLI command authors schemas, attributes, templates or workflow steps, or creates imports/API keys. Those are app workflows. Newer REST event status, identity binding, deletion polling and workflow-history cursor options are not represented by this command map; use direct HTTP for those operations.
+No CLI command authors schemas, attributes, templates or workflow steps, or creates imports/API keys. Those are app workflows. The three unauthenticated form and email endpoints have no CLI command. A failed command prints `{ "error": { status, code, type, message, requestId, issues } }` to stderr and exits 1; non-fatal API warnings go to stderr as one `{ "warnings": [...] }` line, so stdout keeps only the outcome.
 
 Task-specific skills exist for the larger domains: `maxclicks-contacts` (records), `maxclicks-events`, `maxclicks-email` (send + suppressions), `maxclicks-templates`, `maxclicks-adaptyle` (content language), `maxclicks-segments`, `maxclicks-broadcasts`, `maxclicks-deliverability` (domains + senders), `maxclicks-topics`, `maxclicks-workflows`, `maxclicks-webhooks`. Load the relevant one for anything beyond a single quick call; this skill is the entry point and the map above is for orientation, not a substitute for the task skill's gotchas.
 
@@ -144,12 +145,14 @@ maxclicks templates send tpl_01hx... --data '{"contact":{"email":"ada@example.co
 Load `references/gotchas.md` before anything non-trivial. The highest-value ones:
 
 - **Do not invent schema/attribute keys.** Always `schemas list` + `attributes list` first. Writing an undefined attribute key is silently ignored (returned as a warning), not applied.
+- **Contacts start unsubscribed.** A contact created without `subscriptions` gets no marketing email. To subscribe one, send `subscriptions: ["email"]` with `consent: { source, ... }` describing how the person agreed; without `consent.source` the write fails with `400 consent_source_required`. Never invent consent the person did not give.
 - **Event acceptance returns a durable receipt**: `{ accepted: 1, id, eventId, isDuplicate, readinessAtAcceptance }`. Poll `GET /events/{schema}/{id}/status` using the returned maxclicks `id` for current readiness. Neither acceptance nor readiness proves downstream completion. Preserve `eventId`, payload and `occurredAt` across retries.
 - **Template sends expose an outcome, not delivery proof.** Read `emailId`, `status` and `error`. `sent` means provider acceptance; HTTP 200 `failed` can include unknown provider outcomes. Preserve the email id and original operation key and reconcile before another send. Pre-send validation/eligibility failures use HTTP errors.
 - **Webhook signing secrets appear on create/rotate responses and their idempotent replays**, never normal get/list responses. Save them securely and treat replay bodies as secrets.
 - **Batch events**: `events fire-batch --on-error abort` returns HTTP 422 with a `failedIndex` when the first item is invalid. That is a normal result to read, not an error to retry.
 - **Suppressions require Admin permission**; other authenticated writes require Write and resource reads require Read. `GET /me` accepts any valid key, including an unbound key.
-- **Seventeen REST operations support `Idempotency-Key`.** Recorded results can include errors and webhook secrets; unresolved outcomes require reconciliation. Events instead deduplicate by `eventId`, and identity changes by `operationId` plus alias revision. See the exact operation list and client coverage in `references/api-reference.md`.
+- **Eighteen REST operations support `Idempotency-Key`.** Recorded results can include errors and webhook secrets; unresolved outcomes require reconciliation. Events instead deduplicate by `eventId`, and identity changes by `operationId` plus alias revision. See the exact operation list and client coverage in `references/api-reference.md`.
+- **Every response carries `X-Request-Id`, and an error body repeats it as `error.requestId`.** Report it with any failure you hand to a person.
 - **Writing a natural-language `requirements` field** (segments, webhook custom filters)? Read `references/requirements.md` first: how to phrase it, what is never returned, and how referenced entities get locked.
 
 ## Natural-language filters

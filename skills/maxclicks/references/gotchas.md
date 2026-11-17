@@ -4,7 +4,7 @@ Non-obvious facts that will bite you if you assume otherwise. Read before any no
 
 ## The surface
 
-- **The current source contract has 59 functional operations across 16 groups.** Client coverage differs; check the entry skill before using a CLI/SDK example. Use the matching server/OpenAPI source for newer operations rather than guessing routes.
+- **The contract has 59 functional operations across 16 groups.** The Node SDK covers all 59, the CLI 56 and the MCP server 55; each operation's `x-maxclicks` entry in the OpenAPI contract names its SDK method, CLI command and MCP tool. Never guess a route.
 - **Entities are authored in the app; the API triggers, reads and measures them.** Schemas, attributes, templates, broadcast content, domains, senders, topics and API keys are configured at `https://app.maxclicks.ai`. When a task calls for one of those, hand that half to the user and pick the work back up with a read (an API key is the one exception with nothing to read back). Do not report the feature as missing: it exists, it just lives on the other side.
 - **Reads are not decoration.** `schemas list`, `attributes list`, `templates get`, `domains list`, `senders list` and `topics list` exist precisely so you can discover ids, keys and readiness before writing or sending.
 
@@ -21,12 +21,12 @@ Non-obvious facts that will bite you if you assume otherwise. Read before any no
 
 - **Use `upsert` for identity-based synchronization.** Repeating an upsert finds the same record but can repeat side effects. A supported stable idempotency key replays one logical operation.
 - **`update` and `upsert` treat explicit `null` as "clear this field".** Omit a key to leave it unchanged; send `null` to clear a nullable field.
-- **Read-only contact fields** (`source`, `subscriptions`, `emailStatistics`) cannot be set through these endpoints; they are platform-managed.
-- **Seventeen REST operations support `Idempotency-Key`; see the exact table in `references/api-reference.md`.** Replays return recorded status/body, including recorded errors and webhook secrets. Changed input returns `422 idempotency_key_reused`; active work returns `409 idempotency_conflict`; unknown outcomes require reconciliation. Completed entries expire after 24 hours, unresolved entries do not. Node exposes the key on seven methods; CLI flags cover four. Do not infer full server support from a client option.
+- **`source` and `emailStatistics` are read-only**; the platform manages them. `subscriptions` is writable, but only with consent: a contact created without it is unsubscribed, and a write that adds `email` must carry `consent.source` or it fails with `400 consent_source_required` and writes nothing. `consent` is write-only and lands in the contact's audit trail.
+- **Eighteen REST operations support `Idempotency-Key`; see the exact table in `references/api-reference.md`.** Replays return recorded status/body, including recorded errors and webhook secrets. Changed input returns `422 idempotency_key_reused`; active work returns `409 idempotency_conflict`; unknown outcomes require reconciliation. Completed entries expire after 24 hours, unresolved entries do not. Node exposes the key on all eighteen; CLI flags cover eight. Do not infer full server support from a client option.
 
 ## Deletion
 
-Record DELETE returns `{ operationId, status, message }`. Poll `GET /record-deletions/{operationId}` until `completed`; `pending` is unfinished and `blocked` needs reconciliation. Current client declarations may describe the older deleted-record shape.
+Record DELETE returns `{ operationId, status, canCancel, message }`. Poll `GET /record-deletions/{operationId}` until `completed`; `pending` is unfinished and `blocked` needs reconciliation. The Node SDK and the CLI follow this contract. The language previews still describe the older deleted-record shape and send no deletion key, which the API refuses.
 
 ## Events
 
@@ -39,7 +39,8 @@ Record DELETE returns `{ operationId, status, message }`. Poll `GET /record-dele
 ## Email
 
 - **Template send results need interpretation.** `sent` means provider acceptance, not delivery. HTTP 200 `failed` includes refusals, cancellation and unknown provider outcomes; it does not prove non-delivery. Preserve emailId and the original operation key and reconcile before a replacement send. Pre-send validation/eligibility problems use HTTP errors; a template with no email channel can return null fields.
-- **Not every client hands that body back.** The CLI prints `{ "sent": true, "templateId": ... }` and the PHP and Ruby SDKs return void. When you need `status` and `emailId`, use another SDK or `maxclicks api POST /templates/<id>/send`.
+- **Not every client hands that body back.** The Node SDK returns it, and the CLI prints `emailId`, `status` and `error` with `templateId` and the `idempotencyKey` it used, exiting 1 on `failed`. The PHP and Ruby previews return void.
+- **A contact the send creates is unsubscribed.** A marketing template to a new address answers `422 recipient_not_subscribed` unless the contact data carries `subscriptions` with `consent`; data that subscribes without `consent.source` answers `400 consent_source_required` and creates nothing. A send refused before rendering is final for its key: retrying it answers `422 template_send_failed`, so correct the input and use a new key.
 - **`status: sent` does not guarantee delivery.** It records provider acceptance; use the later delivery/bounce evidence to establish what happened.
 - **Sending has a side effect on your data.** Records referenced by the send `data` are upserted before rendering, so sending a template with extra fields on a contact also updates that contact.
 - **Marketing vs transactional and the topic are properties of the template's content, not of the send call.** You cannot override them at send time; they are set when the template is authored in the app.
@@ -72,6 +73,7 @@ Record DELETE returns `{ operationId, status, message }`. Poll `GET /record-dele
 
 ## Auth and permissions
 
+- **Every response carries `X-Request-Id`, and an error body repeats it as `error.requestId`.** Quote it when you report a failure. Clients can name themselves with `X-Maxclicks-Client`, `X-Maxclicks-Agent-Session`, `X-Maxclicks-Agent-Client` and `X-Maxclicks-Tool`; those headers are recorded as reported and never authorize anything.
 - **Authenticated resource reads need Read permission; writes need Write; suppression operations need Admin.** `GET /me` accepts any valid key, including an unbound key. A 403 can mean missing permission or a workspace mismatch.
 - Keys are space-scoped, full-permission, and inherit the owner's membership. If `whoami` shows the wrong space, switch keys or profiles. Minting a key is an app action, which is exactly why: it is an escalation primitive.
 

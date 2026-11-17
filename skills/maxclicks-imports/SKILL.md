@@ -63,4 +63,5 @@ Two limits decide how fast the loop may run:
 - **Read the `warnings` array on every write.** A conflicting identifier update (an `email` another contact already holds) is skipped and reported there, not failed, so a silent loop can finish "successfully" with records that did not take the value you sent.
 - **Prefer `upsert` over `create` for a load.** `create` fails with `409 identifier_conflict` on anything already present, which makes a resumed run collapse.
 - **`--idempotency-key` is per record, not per batch.** Derive it from the row's own identity so a retry replays that row rather than claiming a new write.
+- **Loaded contacts start unsubscribed.** A contact created without `subscriptions` cannot receive marketing email. Send `"subscriptions": ["email"]` with `"consent": { "source": ..., "capturedAt": ... }` only for people your own records show opted in, and never invent it; a row that subscribes without `consent.source` fails with `400 consent_source_required`.
 - **Events are not imported.** Events are fired, never loaded or updated: use `maxclicks events fire-batch <schema>` for a backfill (see `maxclicks-events`).
