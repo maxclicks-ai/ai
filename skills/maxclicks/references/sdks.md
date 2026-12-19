@@ -8,11 +8,13 @@ Use application-language code or direct HTTP; do not shell out to the CLI from a
 
 ## Differences to check before using a client
 
-- The REST server accepts `Idempotency-Key` on 18 operations and requires it on `templates.send` and `records.delete`. The Node client accepts `{ idempotencyKey }` on all 18 and generates a key for those two when none is passed; a generated key covers only that call's own retries, so pass your own when you may retry later. The previews expose different subsets; inspect their method signatures. Direct HTTP covers supported server operations that lack a client option.
+- The REST server accepts `Idempotency-Key` on 37 operations and requires it on `templates.send`, `records.delete`, `records.batchUpsert`, `contacts.erase` and the go-live writes (`broadcasts.send`, `workflows.publish`, `workflows.unpause`, `webhooks.create`, and `broadcasts.update` and `webhooks.update` when they go live). The Node client accepts `{ idempotencyKey }` on all 37 and generates a key for those that require one when none is passed; a generated key covers only that call's own retries, so pass your own when you may retry later. `apiKeys.create` sends its creation identity only when given and is never retried. The previews expose different subsets and send no key on the go-live writes, which the API now refuses; inspect their method signatures. Direct HTTP covers supported server operations that lack a client option.
 - Template sends return `emailId`, `status` and `error`; HTTP 200 `failed` can include unknown provider outcomes, so preserve the original operation and reconcile before a replacement send. The PHP and Ruby previews discard the send body.
 - Node `events.fire` returns the acceptance receipt (`id`, `eventId`, `isDuplicate`, `readinessAtAcceptance`); `events.status(schema, id)` reads readiness. `eventIdentities.identify(input)` binds or unbinds a browser identity, `records.delete` returns the deletion operation that `records.getDeletion` and `records.cancelDeletion` follow, and `workflows.getRun(id, runId, { historyBefore })` pages step history.
-- Node errors carry `requestId` (from `error.requestId` or the `X-Request-Id` header) and `issues`; `ConsentInput` types the `consent` a contact write needs when it subscribes to email.
-- Node warnings are delivered via the `onWarning` callback, not attached to an individual returned record. Event lists preserve their cursor envelope; ordinary offset lists have a `Page` helper and `.all()`, subject to server caps.
+- Node errors carry `requestId`, `issues` and the idempotency key where applicable.
+- Node has `apiKeys`, `auditEntries` and `setup` resources.
+- A call over the key's daily caps throws `MaxclicksSpendCapError` (code `api_key_ai_spend_cap_reached` or `api_key_send_cap_reached`, with `capKind`, `cap`, `used` and `resetsAt`) at once and is never retried; the client cuts any other `Retry-After` sleep to a minute. With another client, never sleep a cap refusal's `Retry-After`: it points at 00:00 UTC.
+- Node warnings are delivered via the `onWarning` callback, not attached to an individual returned record. Ordinary offset lists return a `Page` with `.all()`, which stops at the 10,000-row offset cap. `records.list(schema, { pagination: 'cursor' })`, `segments.listContacts(id, { pagination: 'cursor' })`, `emails.list()` and `auditEntries.list()` return a `CursorPage`, which iterates with `for await` past any size. `events.list` returns its plain cursor envelope.
 
 ## Node / TypeScript (`maxclicks`, npm)
 
@@ -27,8 +29,10 @@ await mc.events.fire('purchase-completed', { eventId: 'ord_123', amount: 42 })
 const result = await mc.templates.send(templateId, { data: { contact: { email: 'ada@example.com' } } })
 if (result.status === 'failed') console.error(result.error)
 
-// Offset lists return a Page; event lists use a cursor envelope.
-for await (const record of await mc.records.list('students')) console.log(record.id)
+// Offset lists return a Page, capped at 10,000 rows; a CursorPage walks a list of any size.
+for await (const record of await mc.records.list('students', { pagination: 'cursor' })) console.log(record.id)
+const people = await mc.contacts.findByEmail('ada@example.com') // every contact schema, no write
+if (result.emailId) console.log((await mc.emails.get(result.emailId)).status)
 
 try {
   await mc.records.get('students', 'missing')
@@ -37,7 +41,7 @@ try {
 }
 ```
 
-Errors throw a typed `MaxclicksError` subclass (`.status`, `.code`, `.type`, `.message`, `.requestId`, `.issues`). Dual ESM+CJS, Node >= 18, zero runtime deps.
+Errors throw a typed `MaxclicksError` subclass. Inspect the status, code, message and request ID. Reuse the original operation key when retrying.
 
 ## Python preview (source only, not on PyPI)
 
@@ -138,6 +142,6 @@ Elixir 1.15+. `{:ok, result}` / `{:error, %Maxclicks.Error{}}` with `!` variants
 
 - Writing into an app: the Node.js SDK, or direct HTTP from any other language. The previews lag the contract.
 - One-off terminal or agent task: the `maxclicks` CLI (`npm install -g maxclicks-cli`) for the commands it implements, or direct HTTP. The public form and email endpoints have no CLI command.
-- A host that speaks MCP: the hosted server at `https://mcp.maxclicks.ai/mcp`, which signs in with OAuth, or `npx -y maxclicks-mcp` over stdio or Streamable HTTP with an API key. Its 55 tools cover every authenticated operation except browser identity binding.
+- Connect to `https://mcp.maxclicks.ai/mcp` with OAuth, or use `npx -y maxclicks-mcp` with an API key.
 
 All SDKs preserve unknown custom-attribute keys on records and events, so schema-specific fields round-trip even where the SDK has no typed field for them.

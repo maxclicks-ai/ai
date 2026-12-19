@@ -19,7 +19,7 @@ maxclicks schemas list --type event
 maxclicks attributes list purchase-completed
 ```
 
-Schemas and attributes are authored in the app. Undefined custom keys are dropped with warnings, so do not infer a key from an example. The examples below assume `amount` and `currency` exist.
+Read the schema's attributes first (add a missing one with `maxclicks attributes create`, with the user's agreement). Undefined custom keys are dropped with warnings, so do not infer a key from an example. The examples below assume `amount` and `currency` exist.
 
 Server input is flat. Reserved inputs include optional `eventId`, `occurredAt`, `contactId` and `objectId`; the last two are mutually exclusive explicit subjects. Do not infer a subject from an arbitrary email property. Normalized input is limited to 256 KiB, and explicit `occurredAt` must be within the previous 366 days or five minutes into the future.
 

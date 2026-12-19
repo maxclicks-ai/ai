@@ -38,7 +38,7 @@ produces a data object shaped like:
 
 `type: "record"` properties resolve to a real contact/object/event record (flat, as above); `isArray: true` makes it a list, iterate with `{% for x in topProducts %}`. `type: "json"` properties are plain JSON values described by a JSON schema, shaped however you declared. `recipientDataPath` (e.g. `["contact"]`) tells the platform which property in this object is the contact (or bare email address, for transactional-only sends) actually being emailed; it must point at a property that resolves to a contact or an email string.
 
-Only reference keys that exist in the declared representation, plus `branding` (below), which is automatic. Referencing an undeclared key produces an empty/undefined Liquid value silently, the same "fails quietly" trap as an undefined attribute key on a record write, so get the representation right rather than debugging a blank render.
+Only reference keys that exist in the declared representation, plus `branding` and `send` (below), which are automatic. Referencing an undeclared key produces an empty/undefined Liquid value silently, the same "fails quietly" trap as an undefined attribute key on a record write, so get the representation right rather than debugging a blank render.
 
 ## `branding` is auto-injected
 
@@ -103,6 +103,31 @@ Real Liquid paths you will use constantly:
 ```
 
 Always chain a `| default: ...` on color/font values you style with directly; a brand kit field can be unset, and Liquid renders an unset value as empty, silently dropping the attribute rather than erroring.
+
+## `send` and the elapsed-time filters
+
+Every render also gets a top-level `send` property: the moment the email is sent. Like `branding`, it is injected for you, and neither `send` nor `branding` can be the key of a declared property.
+
+```jsonc
+{ "at": "2026-11-20T09:00:00.000Z", "date": "2026-11-20" }   // send.at: ISO instant; send.date: its UTC calendar date
+```
+
+Four filters count whole units between a date value and the send time, with day and month boundaries in UTC:
+
+```liquid
+It has been {{ contact.signedUpAt | days_since }} days since you joined.   {# whole days, date to send time #}
+Your trial ends in {{ contact.trialEndsAt | days_until }} days.          {# whole days, send time to date #}
+{{ contact.signedUpAt | weeks_since }} weeks, {{ contact.signedUpAt | months_since }} months
+Sent on {{ send.date }}; {{ 'now' | date: '%B %d, %Y' }} and 'today' mean the send time too.
+```
+
+The send time is when the email goes out, not when it was prepared. Template sends, workflow steps and previews render at that moment. A scheduled broadcast can prepare its emails hours ahead, and they still count to its scheduled time; if its sending drifts more than 12 hours past that time, the campaign pauses (`pausedFor: "content expired"`) until a person re-checks it in the app, which renders the unsent emails again for the new time.
+
+Rules that follow from this:
+
+- **Never compute elapsed time yourself** in authored copy or in a prompt ("It's been 40 days"). Use the filters; the generated text is checked, and a numeric elapsed-time claim whose number is not in the interpolated input is rejected and regenerated.
+- **Store the timestamp, count with the filter.** An evaluated attribute that works out "days since signup" itself reads the clock when the campaign is prepared and makes the campaign time-relative; a stored date counted with `days_since` is right whenever the email goes out.
+- **An AI-personalized broadcast always counts as time-relative**, because the model sees `send` and can state time facts, so it can pause as content expired. A static broadcast counts only when its Liquid reads `send`, `now`, `today` or one of the four filters.
 
 ## Escaping and prompt injection
 

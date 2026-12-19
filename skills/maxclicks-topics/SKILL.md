@@ -50,7 +50,7 @@ That is the field to check before `templates send`: a marketing template bound t
 
 ## Gotchas
 
-- **Topics are read-only over the API.** `topics list` and `topics get` are the whole surface; create, rename, recolor and delete happen in the app. Ask the user to add a missing topic rather than reaching for a substitute.
+- **Topics are created over the API, and changed in the app.** `topics create --name <n> [--description <d>] [--color <c>] [--private]` adds one (`409 topic_name_conflict` for a name the channel has); rename, recolor and delete happen in the app. A new workspace needs one topic before it is ready to send (`setup status`).
 - **`topicIds` on a record write is a replace, not an append.** Read the contact's current `topicIds` first and send the merged list, or you will silently unsubscribe them from everything you omitted.
 - **A topic id from another space is rejected.** `400 topic_not_found` fails the entire record write; nothing is partially applied.
 - **`private: true` hides the topic from the public preferences page** unless the contact has explicit access. Do not expect a private topic to be self-manageable by a contact.

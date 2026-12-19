@@ -2,18 +2,19 @@
 
 Six complete templates, each with its `subject`, `body`, `expectedDataRepresentation`, and `recipientDataPath`. All six were verified to parse clean (strict mode, zero warnings) with the real Adaptyle parser, both as individual `subject`/`body` fields and as the combined document the platform builds internally for one customize call, before being written here.
 
-**How to actually use one.** These are drafts. Adapt the closest one, then hand it over as three things the user sets up in the maxclicks app's email editor (`https://app.maxclicks.ai`):
+**How to actually use one.** These are drafts. Adapt the closest one, then save it with `maxclicks templates create` as three things:
 
-1. the **`subject`** and **`body`** text, pasted into the editor's raw/code mode with the matching body format (MJML or HTML),
+1. the **`subject`** and **`body`** text, as `content` with the matching body format (MJML or HTML),
 2. the **`expectedDataRepresentation`** listed with the example (each property key, its type, and the schema or JSON schema behind it), plus the **`recipientDataPath`**,
 3. the **`transactional`** flag and, for marketing content, the communication topic (`maxclicks topics list --all` gives you the ids and names to name the right one).
 
 Point 2 matters most: the data representation is what makes `{{ contact.firstName }}` or `{{ order.total }}` resolve at send time, and it is also the payload contract that `templates send` validates against. Substitute the real schema slugs from `maxclicks schemas list --type contact` and `maxclicks attributes list <schema>`; the `students` and `products` slugs below are placeholders.
 
-Once the template exists, verify and send it:
+Once the template exists, preview and send it:
 
 ```bash
-maxclicks templates get <templateId>     # read back the stored subject/body and data representation
+maxclicks templates get <templateId>                          # contentRevision, readiness, data representation
+maxclicks templates preview <templateId> --contact <contactId>  # what a send would do, written nowhere
 maxclicks templates send <templateId> --data '{"contact":{"email":"ada@example.com"}}'
 ```
 

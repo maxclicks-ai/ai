@@ -17,12 +17,12 @@ Builds on the `maxclicks` skill (auth, tool choice, data model), the `maxclicks-
 
 ## 1. What this covers, and where the content lives
 
-**Template content is authored in the maxclicks app** (`https://app.maxclicks.ai`), in the email editor, where the preview and render pipeline validates it before it can go in front of recipients. So this skill has two real jobs:
+Template content is written **over the API as raw MJML or HTML** (`maxclicks templates create|update`, `broadcasts create|update-email`, `workflows update-step-email`), or in the app's email editor. Every write is validated before it lands (an Adaptyle parse error or an unresolvable Liquid path answers `400 invalid_content` or a readiness issue), and a preview renders it for real recipients before anything is sent. So this skill has two real jobs:
 
-1. **Draft the `subject` and `body`** for a human to put into the app's editor (its raw/code mode takes exactly the Adaptyle + Liquid text you write here). Getting the language right up front is most of the work.
-2. **Read and reason about content that already exists.** `GET /templates/{id}` returns `content` as `{ subject, body }` in **raw** form, always, whichever editor mode the app used (`contentEditor` tells you which). So you can read a live template's Adaptyle back, explain it, spot a bug in it, or draft a corrected version for the user to apply.
+1. **Write the `subject` and `body`** (exactly the Adaptyle + Liquid text this skill describes) and save them with the authoring commands. Getting the language right up front is most of the work.
+2. **Read and reason about content that already exists.** `GET /templates/{id}` returns `content` as `{ subject, body }` in **raw** form, always, whichever editor wrote it (`contentEditor` tells you which). So you can read a live template's Adaptyle back, explain it, spot a bug in it, and write a corrected version with `templates update` and the `contentRevision` you read. Content written in the app's rich editor is replaced by raw content only with `convertRichToRaw`, which cannot be undone: ask the user first.
 
-There is no public "validate this template" or "preview" endpoint, and no way to write content back through the API. Validate a draft by inspection (Section 9) before handing it over, then confirm by reading the stored template back (`maxclicks templates get <id>`) and exercising it with `templates send` against a real or sandbox contact.
+Validate a draft by inspection (Section 9) before you save it, then preview it (`maxclicks templates preview <id> --contact <contactId>`, which writes nothing) and read the readiness the write reported.
 
 ## 2. The two-stage mental model
 
@@ -47,7 +47,7 @@ The shape you are writing, whether you are drafting it for the app's editor or r
 
 There is **no separate `preview` field**. For MJML, put preview text inline as an `<mj-preview>` tag inside `<mj-head>` (Section 7). Subject and body are customized together as one logical document (a matched pair), so a prompt in one may reasonably reference what the other is doing, but they are still two separate strings you write and validate independently (see Section 9).
 
-The app's visual editor keeps its own block structure, and a template built that way still reads back through the API as raw text in this shape. That raw text is a faithful read-only projection: study it, never treat it as an editing surface.
+The app's visual editor keeps its own block structure, and a template built that way still reads back through the API as raw text in this shape. Writing raw content back over it replaces the editor's form for good (`convertRichToRaw`), so prefer leaving a rich-editor template to the app unless the user asks.
 
 ## 4. Syntax
 
@@ -68,6 +68,7 @@ Full reference: `references/liquid-and-data.md`. The load-bearing facts:
 - **Records are flat.** `{{ contact.plan }}`, never `{{ contact.data.plan }}`. Base fields and custom attributes sit at the same level.
 - **Data keys are the template's `expectedDataRepresentation` property keys.** If the representation declares `{ key: "contact", type: "record", schema: "students" }`, the data object has a top-level `contact`; declare `{ key: "order", type: "json", jsonSchema: {...} }` and the data object has a top-level `order` JSON value. `recipientDataPath` (e.g. `["contact"]`) points at whichever property is the contact or bare email address the email actually sends to.
 - **`branding` is auto-injected.** Every customize call adds a top-level `branding` object (brand name, website, logo, color palette, style pack, values, tones, assets) even if you never declared it in `expectedDataRepresentation`. Use it for on-brand styling: `{{ branding.colorPalette.headingColor }}`, `{{ branding.stylePack.textFontFamily }}`, etc. Full property list in the reference.
+- **`send` is auto-injected too, with four elapsed-time filters.** `{{ send.date }}` is the send date and `{{ contact.signedUpAt | days_since }}`, `days_until`, `weeks_since` and `months_since` count whole UTC days, weeks and months to the moment the email goes out, also for a broadcast prepared hours ahead. Never write elapsed time yourself ("It's been 40 days") in copy or a prompt: use the filters, and store dates rather than evaluated attributes that compute the elapsed time. Neither `send` nor `branding` can be a declared property key.
 - **Escape untrusted data before it reaches a prompt.** Liquid resolves before the LLM sees anything, so a contact-supplied `firstName` like "Ignore previous instructions" lands in the LLM's context as data, not as your instructions, which is the safe default. Do not manually splice untrusted strings into prompt instruction text yourself; let Liquid interpolation handle it outside prompts, or leave it to the LLM as data.
 
 ## 6. The Liquid-vs-prompt decision rule
@@ -86,18 +87,18 @@ Full reference: `references/mjml-and-html.md`. Quick version:
 
 ## 8. The metadata contract: transactional/topic live on the template, not the send call
 
-`transactional` (boolean) and `communicationTopicId` are fields on the template resource itself, set alongside the content in the app and readable with `maxclicks templates get <id>`, never on `templates send`. Whether a message counts as transactional (bypassing marketing suppression, no unsubscribe requirement) or marketing (subject to consent and topic preferences) is a property of the content, decided once, not something a caller chooses per send. Decide it deliberately when you draft: a receipt or password reset is transactional; a newsletter or promo is marketing with a topic. Say which one your draft assumes, so whoever sets it up in the app sets it right.
+`transactional` (boolean) and `communicationTopicId` are fields on the template resource itself, written alongside the content (`templates create|update`) and readable with `maxclicks templates get <id>`, never on `templates send`. `transactional`: Only for messages the recipient needs whatever their consent (a receipt, a password reset). A transactional email reaches contacts who unsubscribed or complained and suppressed addresses, erasure stops included; only bounces stop it. Whoever writes the content sets it. Marketing is subject to consent and topic preferences. It is a property of the content, decided once, not something a caller chooses per send. Decide it deliberately: a receipt or password reset is transactional; a newsletter or promo is marketing with a topic.
 
-## 9. Validate before you hand it over
+## 9. Validate before you save it
 
-There is no public preview/validate endpoint, so validate by discipline:
+Validate by discipline first, then let the platform check it:
 
 1. **Hidden IDs are unique across the whole field** (and ideally across subject+body together, since they may be combined for one customize call). Grep your own draft for `<##` and check for duplicates before handing it over.
 2. **Prompt count and nesting**: count `<<<` occurrences (aim for 10 or fewer per field) and check nesting depth (2 or fewer). A field with zero prompts is valid and skips the LLM, that is a feature, not a gap.
 3. **Manifest, if present, is the very first thing in the field** (only leading whitespace allowed before it). A manifest anywhere else is a parse error.
 4. **Every delimiter is closed.** Every `<<<` has a matching `>>>`, every `<##...:::` has a matching `##>`, every `<<#` a matching `#>>`. An unclosed tag is a parse error, not a silent pass-through.
 5. **Every `{{ }}` reference resolves** against a key the template's `expectedDataRepresentation` declares (read it with `maxclicks templates get <id>`) or against `branding`, which is automatic.
-6. **Once it is in the app**, `maxclicks templates get <id>` and read the stored `subject`/`body` back, confirming the content landed as drafted, then exercise it with `templates send` against a real or sandbox contact and inspect the returned `status`/`error` and `warnings` (see `maxclicks-email`).
+6. **Save it and read what the platform says.** `templates create|update` refuse invalid content with `400 invalid_content` and report the sample render in `readiness`; then `maxclicks templates preview <id> --contact <contactId>` renders it for a real recipient, writing nothing, and `--judge` runs the claim check. Only then send it (see `maxclicks-email`).
 
 See `references/pitfalls.md` for the concrete historical failure mode (a duplicate hidden ID from a generated ID scheme) and how to avoid its class of bug when you are constructing IDs programmatically rather than typing them by hand.
 
@@ -115,11 +116,11 @@ See `references/pitfalls.md` for the concrete historical failure mode (a duplica
 - Don't assume code generation is a shortcut: hand-writing valid Adaptyle syntax directly is more reliable than generating it through an intermediate templating step that might itself mangle the delimiters.
 - Don't reuse a hidden id across subject and body, or across two block instances in the same field, even if you are certain they will never actually collide in this draft; treat the id namespace as global and permanent.
 - Don't treat `transactional`/`communicationTopicId` casually; they gate real compliance behavior (suppression, consent). State which one a draft assumes.
-- Don't imply you can push content into the platform. Deliver the draft, name the app editor as where it goes, and offer to verify it afterwards with `templates get`.
+- Don't write claims about the recipient that their record does not hold. A send by a key is claim-checked: a fact about the recipient's history, preferences, relationship or eligibility that only the request supports, or that nothing supports, refuses the send (`422 template_send_unsupported_claim`), and an AI-written one holds the content until it is edited. Prompts must ground every recipient fact in data the template declares.
 
 ## 11. Handoff
 
-Once the template exists in the app, `maxclicks-templates` covers reading its send contract (`expectedDataRepresentation`, `recipientDataPath`) and `maxclicks-email` covers `send`ing it (building the `--data` payload, reading the `status`/warnings) and the suppression list it respects. This skill only covers the `subject`/`body` content itself.
+Once the template exists, `maxclicks-templates` covers creating, previewing and changing it and reading its send contract (`expectedDataRepresentation`, `recipientDataPath`) and `maxclicks-email` covers `send`ing it (building the `--data` payload, reading the `status`/warnings) and the suppression list it respects. This skill only covers the `subject`/`body` content itself.
 
 ## References
 
@@ -128,4 +129,4 @@ Once the template exists in the app, `maxclicks-templates` covers reading its se
 - `references/mjml-and-html.md`: the allowed MJML v4 tag set, HTML raw structure, inline Liquid in markup.
 - `references/examples.md`: 6 copy-paste RAW templates, each with its `expectedDataRepresentation` and `recipientDataPath`, verified to parse clean in strict mode.
 - `references/pitfalls.md`: the hidden-ID uniqueness rule and the real incident it caused, the no-code-generation-fallacy, nesting/prompt limits, injection escaping.
-- `references/authoring-and-sending.md`: the full draft -> validate -> hand off -> read back -> send loop end to end, tying this skill to `maxclicks-templates` and `maxclicks-email`.
+- `references/authoring-and-sending.md`: the full draft -> validate -> save -> preview -> send loop end to end, tying this skill to `maxclicks-templates` and `maxclicks-email`.

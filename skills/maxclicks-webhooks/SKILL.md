@@ -21,6 +21,8 @@ A webhook needs a `url`, a `trigger`, and (for every trigger except `email event
 
 The response includes `signatureVerificationSecret` on create/rotate and their idempotent replays; normal get/list does not return it. Save it in your endpoint's secret store and protect replay bodies. Losing it without an available original replay requires rotation.
 
+Activating a webhook immediately allows workspace data to be sent to its URL. Check the destination and filter first. Reuse the same Idempotency-Key for retries. Save the signing secret on create or rotate.
+
 ### CLI
 
 ```bash
@@ -137,7 +139,7 @@ Verify against the **raw** request body bytes (do not re-serialize the parsed JS
 
 ## Gotchas
 
-- **Signing secrets appear on create/rotate responses and their idempotent replays.** Normal get/list never returns them. Both writes support Idempotency-Key on the REST server; the Node SDK takes it as `{ idempotencyKey }`, while the CLI webhook commands have no key option. Store secrets securely, including replayed responses.
+- **Signing secrets appear on create/rotate responses and their idempotent replays.** Normal get/list never returns them. Both writes support Idempotency-Key on the REST server, and create and activating updates require it; the Node SDK takes it as `{ idempotencyKey }` (generated for create and update when omitted), and the CLI's `webhooks create` and `webhooks update` take `--idempotency-key` and print the key they used. Store secrets securely, including replayed responses.
 - **The signature covers `<id>.<timestamp>.<body>`, not the body alone,** and the header value is prefixed `v1,`. Compare the whole `v1,<hex>` string, constant-time.
 - **Email event type values are past tense** (`bounced`, `complained`, `delivered`, `opened`, `clicked`, ...). `bounce` or `complaint` is rejected as invalid.
 - **`schemaId` is required for every trigger except `email event`,** and accepts a schema id or slug. `emailEventTypes` is required and used only for `trigger: email event`.

@@ -21,7 +21,7 @@ Write it like a business rule you would hand to an analyst, not like SQL or a fo
 - **Name real schema and attribute keys.** Run `schemas list` and `attributes list` first (the same discovery discipline as writing records) so `requirements` references keys that actually exist. A vague requirement forces the model to guess at intent.
 - **State comparisons explicitly**: thresholds, date windows, counts ("at least 3", "in the last 14 days", "greater than $100"). Ambiguous relative language ("recently", "a lot of") produces an expression that technically satisfies the prompt but not your intent.
 - **One rule per call.** Compound, multi-clause asks are fine (AND/OR are well supported) but keep the target singular. Segments can reference other segments, so express layering through composition rather than cramming everything into one string.
-- **Segments cannot be edited over the API.** There is no `PATCH /segments/{id}`. To refine an existing segment, the user edits it in the app (where the regenerated condition gets a human review); from here, create a new segment with a sharper `requirements` string. So it pays to be precise the first time.
+- **Preview a segment before you commit it.** `POST /segments/preview` shows the count and sample contacts for a `requirements` string and returns a `proposal`; `segments create` or `PATCH /segments/{id}` commits exactly that proposal. A condition change on a segment in use answers `409 segment_in_use`. So it pays to preview and refine the wording before committing.
 - **Webhook conditions can be regenerated.** `PATCH /webhooks/{id}` with a new `condition` regenerates the expression from scratch (another AI call). There is no way to hand-edit generated code anywhere.
 
 ## What is never returned

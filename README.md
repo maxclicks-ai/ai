@@ -2,7 +2,7 @@
 
 The one-stop shop for building on [maxclicks](https://maxclicks.ai) with AI agents. This repo ships **Agent Skills** and **agents** that teach any skills-compatible coding agent (Claude Code, Cursor, Codex, Gemini CLI, and more) to work with the maxclicks API, SDKs, CLI, and docs, using the latest best practices.
 
-The skills cover contact records, durable business events, stored-template sends, natural-language segments, prepared broadcasts and workflows, and outgoing webhooks. They also help draft Adaptyle email content for the app editor. Schemas, attributes, email content, workflow steps, domains, senders, topics, API keys, and CSV import remain app workflows; the public API does not author them. `@maxclicks/ai` is a private skills-and-plugins repository, not a runtime AI SDK.
+The skills cover contact records and schemas, durable business events, template authoring and sends, natural-language segments, broadcasts from creation to measurement, workflow drafting and runs, and outgoing webhooks, all over the API. They also teach Adaptyle, the email content language. CC and BCC addresses, rich-editor content and CSV import remain app workflows. API keys are created in the app, and an Admin key can mint narrower ones. Live operations can run immediately. The skills teach the agent to preview first and retry with the same idempotency key. `@maxclicks/ai` is a private skills-and-plugins repository, not a runtime AI SDK.
 
 **Availability:** the clients install from npm (`maxclicks`, `@maxclicks/browser`, `maxclicks-cli` and `maxclicks-mcp`), and the MCP server is hosted at `https://mcp.maxclicks.ai/mcp`. The Node SDK covers every Public API operation, the CLI every authenticated one, and the MCP server every authenticated one except browser identity binding. The Python, Go, PHP, Ruby, Java, Rust and Elixir clients are unpublished previews.
 
@@ -51,14 +51,14 @@ Clone this repo and copy the `skills/` folders into your agent's skills director
 | `maxclicks-contacts` | Creating, importing, updating, or deleting contacts and objects (records). |
 | `maxclicks-events` | Accepting events, inspecting receipts/readiness, and listing ready event history. |
 | `maxclicks-email` | Sending templates and managing email suppressions. |
-| `maxclicks-templates` | Reading stored templates, their data representation, recipient path and sender, then sending a matching payload. |
+| `maxclicks-templates` | Creating, previewing, changing and deleting templates from raw MJML or HTML, their data representation, recipient path and sender, then sending a matching payload under the claim check. |
 | `maxclicks-adaptyle` | Writing or editing an email template's content: Adaptyle's manifest/prompt/hidden-block syntax over Liquid, MJML/HTML raw bodies. |
 | `maxclicks-segments` | Building AI-generated contact filters from a natural-language prompt. |
-| `maxclicks-broadcasts` | Retargeting, scheduling, sending, and measuring broadcasts prepared in the app. |
-| `maxclicks-deliverability` | Reading sending-domain DNS verification and saved sender profiles configured in the app. |
-| `maxclicks-topics` | Looking up communication topics for consent-scoped marketing sends. |
+| `maxclicks-broadcasts` | Creating broadcasts with their email, previewing the audience's eligibility, retargeting, scheduling, sending, stopping and measuring them. |
+| `maxclicks-deliverability` | Adding and verifying the work-email domain, reading its DNS records and warm-up, creating sender profiles, and a new workspace's setup status. |
+| `maxclicks-topics` | Creating and looking up communication topics for consent-scoped marketing sends. |
 | `maxclicks-imports` | Choosing the app CSV importer or a throttled per-record synchronization loop. |
-| `maxclicks-workflows` | Triggering workflows through their incoming-webhook step, and observing runs. |
+| `maxclicks-workflows` | Drafting workflows step by step, publishing them, triggering them through their incoming-webhook step, and observing runs. |
 | `maxclicks-webhooks` | Creating and managing outgoing webhooks, and verifying inbound signatures. |
 
 Each skill is grounded in the real maxclicks surface (no invented endpoints) and follows the [Agent Skills](https://agentskills.io) open standard, so it works across skills-compatible agents.
